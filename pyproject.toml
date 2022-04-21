@@ -1,0 +1,18 @@
+[project]
+name = "stats_utils"
+version = "0.0.1"
+description = "Several statistics utilities"
+
+[build-system]
+# These are the assumed default build requirements from pip:
+# https://pip.pypa.io/en/stable/reference/pip/#pep-517-and-518-support
+requires = ["setuptools", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[dependencies]
+'pandas' = ''
+'scikit-learn' = ''
+'matplotlib' = ''
+
+[dev-dependencies]
+'black' = ''
