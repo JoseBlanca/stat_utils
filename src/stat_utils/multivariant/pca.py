@@ -2,10 +2,12 @@ import operator
 
 import pandas
 
+import seaborn
+
 from sklearn.preprocessing import StandardScaler
 from sklearn.decomposition import PCA
 
-import plot
+from .. import plot
 
 
 def do_pca(dframe, num_dims=None):
@@ -27,88 +29,6 @@ def do_pca(dframe, num_dims=None):
     return result
 
 
-def plot_scatter_in_axes(
-    dframe,
-    axes,
-    add_legend=None,
-    legend_label_mapper_funct=None,
-    color_mapping=None,
-    marker_mapping=None,
-    add_point_labels=False,
-):
-
-    index_values = dframe.index
-    do_several_scatters = False
-    if color_mapping is None:
-        colors = [None] * dframe.shape[0]
-    else:
-        colors = [color_mapping[key] for key in index_values]
-        do_several_scatters = True
-
-    if marker_mapping is None:
-        markers = [None] * dframe.shape[0]
-    else:
-        do_several_scatters = True
-        markers = [marker_mapping[key] for key in index_values]
-
-    if do_several_scatters:
-        scatters_to_plot = []
-        for color, marker in set(zip(colors, markers)):
-            mask = [
-                color_for_one_row == color and marker_for_one_row == marker
-                for color_for_one_row, marker_for_one_row in zip(colors, markers)
-            ]
-
-            label_for_one_row_with_this_mask = dframe.loc[mask, :].index[0]
-
-            if legend_label_mapper_funct:
-                label_for_one_row_with_this_mask = legend_label_mapper_funct(
-                    label_for_one_row_with_this_mask
-                )
-            scatters_to_plot.append(
-                {
-                    "mask": mask,
-                    "color": color,
-                    "marker": marker,
-                    "label": label_for_one_row_with_this_mask,
-                }
-            )
-        if add_legend is None:
-            add_legend = True
-    else:
-        scatters_to_plot = [
-            {"mask": None, "color": None, "marker": "o", "label": "all"}
-        ]
-
-    x_values = dframe.iloc[:, 0]
-    y_values = dframe.iloc[:, 1]
-
-    for scatter_to_plot in scatters_to_plot:
-        mask = scatter_to_plot["mask"]
-        if mask is not None:
-            this_x_values = x_values[mask]
-            this_y_values = y_values[mask]
-        axes.scatter(
-            this_x_values,
-            this_y_values,
-            c=scatter_to_plot["color"],
-            marker=scatter_to_plot["marker"],
-            label=scatter_to_plot["label"],
-        )
-
-    if add_point_labels:
-        point_labels = dframe.index
-        if isinstance(point_labels[0], (list, tuple)):
-            point_labels = list(map(lambda x: "-".join(map(str, x)), point_labels))
-        else:
-            point_labels = list(map(str, point_labels))
-        for x_value, y_value, label in zip(x_values, y_values, point_labels):
-            axes.annotate(label, (x_value, y_value))
-
-    if add_legend:
-        axes.legend()
-
-
 def _plot_loadings(axes, princomps):
 
     width = 0.001
@@ -119,13 +39,21 @@ def _plot_loadings(axes, princomps):
         axes.annotate(param, xy=(x, y))
 
 
+def plot_scatter_in_axes(
+    x_values,
+    y_values,
+    axes,
+    add_legend=None,
+    colors=None,
+):
+    legend = "auto" if add_legend else False
+    seaborn.scatterplot(x=x_values, y=y_values, ax=axes, hue=colors, legend=legend)
+
+
 def plot_pca(
     pca_result,
     projections_plot_path,
-    add_point_labels=False,
-    legend_label_mapper_funct=None,
     color_mapping=None,
-    marker_mapping=None,
     add_legend=None,
 ):
     projections = pca_result["projections"].iloc[:, :2]
@@ -135,14 +63,15 @@ def plot_pca(
     fig = plot.FigureWithSeveralAxes(fig_size=(8, 15), n_rows=2, n_cols=1)
     proj_axes = fig.get_axes(0, 0)
 
+    x_values = projections.iloc[:, 0]
+    y_values = projections.iloc[:, 1]
+    colors = [color_mapping[name] for name in projections.index]
     plot_scatter_in_axes(
-        projections,
+        x_values,
+        y_values,
         axes=proj_axes,
         add_legend=add_legend,
-        legend_label_mapper_funct=legend_label_mapper_funct,
-        color_mapping=color_mapping,
-        marker_mapping=marker_mapping,
-        add_point_labels=add_point_labels,
+        colors=colors,
     )
 
     proj_axes.set_xlabel(f"dim1 ({var_percentages[0]:.3g}%)")
