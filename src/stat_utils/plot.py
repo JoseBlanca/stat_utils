@@ -7,6 +7,9 @@ from matplotlib.figure import Figure
 import matplotlib
 
 
+DARK_GRAY = [0.5] * 3
+
+
 class _Figure:
     def __init__(self, fig_size=None):
         self._fig = Figure(figsize=fig_size)
@@ -234,3 +237,109 @@ def draw_rectangle(axes, x, y, width, height):
 
 def turn_off_axis(axis):
     axis.set_major_locator(matplotlib.ticker.NullLocator())
+
+
+def plot_values_along_genome(
+    values,
+    chroms,
+    poss,
+    coord_converter,
+    axes=None,
+    plot_path=None,
+    marker=".",
+    linestyle="None",
+    color="blue",
+    chroms_are_sorted=False,
+):
+    if axes is None and plot_path is None:
+        raise ValueError("An axes or a plot path should be provided")
+    if axes is not None and plot_path is not None:
+        raise ValueError("Either axes or a plot path should be provided")
+
+    if axes is None:
+        fig = Figure((10, 5))
+        FigureCanvas(fig)  # Don't remove it or savefig will fail later
+        axes = fig.add_subplot(111)
+
+    poss = numpy.array(poss)
+    chroms = numpy.array(chroms)
+
+    if not chroms_are_sorted:
+        index_to_sort = chroms.argsort()
+        chroms = chroms[index_to_sort]
+        poss = poss[index_to_sort]
+        values = values[index_to_sort]
+
+    unique_chroms = numpy.unique(chroms)
+    converted_poss = None
+
+    for chrom in unique_chroms:
+        mask = chroms == chrom
+        poss_for_this_chrom = poss[mask]
+        poss_for_this_chrom = coord_converter.transform_coordinate(
+            chrom, poss_for_this_chrom
+        )
+
+        if converted_poss is None:
+            converted_poss = poss_for_this_chrom
+        else:
+            converted_poss = numpy.concatenate((converted_poss, poss_for_this_chrom))
+
+    axes.plot(converted_poss, values, marker=marker, linestyle=linestyle, color=color)
+
+    # axes.set_ylim(0, axes.get_ylim()[1])
+
+    _draw_chromosome_lines(axes, coord_converter)
+
+    if plot_path:
+        fig.tight_layout()
+        fig.savefig(str(plot_path))
+
+
+def _draw_chromosome_lines(axes, coord_converter, min_y=None, max_y=None):
+
+    y_lims = axes.get_ylim()
+
+    if min_y is None:
+        min_y = y_lims[0]
+    if max_y is None:
+        max_y = y_lims[1]
+
+    try:
+        chrom_lens = coord_converter.chrom_lens
+    except AttributeError:
+        chrom_lens = None
+
+    if chrom_lens:
+        for chrom, length in chrom_lens.items():
+            chrom_end = coord_converter.transform_coordinate(chrom, 1) + length
+            axes.plot(
+                [chrom_end, chrom_end],
+                [min_y, max_y],
+                c=DARK_GRAY,
+                linestyle="solid",
+            )
+
+    try:
+        pericentromeric_starts = coord_converter.pericentromeric_starts
+    except AttributeError:
+        pericentromeric_starts = None
+
+    if pericentromeric_starts:
+        for chrom, position in pericentromeric_starts.items():
+            transformed_position = coord_converter.transform_coordinate(chrom, position)
+            axes.plot(
+                [transformed_position, transformed_position],
+                [min_y, max_y],
+                c=DARK_GRAY,
+            )
+
+    xticks = []
+    xtick_labels = []
+    for chrom, span in coord_converter.chrom_spans.items():
+        xticks.append(span[1])
+        xtick_labels.append(chrom)
+    axes.set_xticklabels(xtick_labels, rotation=45, ha="right")
+    axes.set_xticks(xticks)
+
+    axes.grid(False)
