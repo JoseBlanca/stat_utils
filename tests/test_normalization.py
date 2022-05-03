@@ -25,8 +25,13 @@ class NormalizationTest(unittest.TestCase):
 
     def test_dframe(self):
         rng = numpy.random.default_rng(seed=42)
-        dframe = DataFrame({1: rng.poisson(10, 1000), 2: rng.poisson(10, 1000)})
-        normalization.normalize_dframe(dframe, method="box-cox")
+        series = Series(rng.poisson(10, 1000))
+        dframe = DataFrame({1: series, 2: series})
+        norm_dframe = normalization.normalize_dframe(dframe, method="box-cox")
+        norm_series = norm_dframe[1]
+        norm_series2 = normalization.normalize_series(series, method="box-cox")
+        assert numpy.allclose(norm_series, norm_series2)
+
         normalization.normalize_dframe(dframe, method="yeo-johnson")
         normalization.quantile_transform_dframe(dframe, n_quantiles=10)
 
