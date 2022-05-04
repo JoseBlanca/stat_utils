@@ -1,0 +1,248 @@
+import subprocess
+from pathlib import Path
+import re
+
+import pandas
+
+PLINK_BIN = "plink"
+PLINK2_BIN = "plink2"
+
+
+def run_cmd(cmd, stdout_path, stderr_path):
+    stdout_fhand = stdout_path.open("wt")
+    stderr_fhand = stderr_path.open("wt")
+    try:
+        subprocess.run(
+            cmd,
+            stdout=stdout_fhand,
+            stderr=stderr_fhand,
+            check=True,
+        )
+    except subprocess.CalledProcessError:
+        print("stdout")
+        print(stdout_path.open("rt").read())
+        print("stderr")
+        print(stderr_path.open("rt").read())
+        raise
+    stderr_fhand.close()
+    stdout_fhand.close()
+
+
+def create_plink_packedped_files(vcf_path, out_base_path):
+
+    if not vcf_path.exists():
+        raise ValueError(f"VCF file not found: {vcf_path}")
+
+    cmd = [PLINK_BIN]
+    cmd.extend(["--vcf", str(vcf_path)])
+    cmd.extend(["--out", str(out_base_path)])
+    cmd.extend(
+        [
+            "--allow-no-sex",
+            "--make-bed",
+            "--allow-extra-chr",
+            "--double-id",
+            "--vcf-half-call",
+            "missing",
+            "--set-missing-var-ids",
+            "@:# ",
+        ]
+    )
+
+    stderr_path = Path(str(out_base_path) + ".bfiles_creation.stderr")
+    stdout_path = Path(str(out_base_path) + ".bfiles_creation.stdout")
+    run_cmd(cmd, stdout_path, stderr_path)
+
+    out_paths = {}
+    dir_ = out_base_path.parent
+    base_name = out_base_path.name
+    for path in dir_.iterdir():
+        if base_name in path.name:
+            if path.suffix == ".fam":
+                out_paths["fam"] = path
+            if path.suffix == ".bed":
+                out_paths["bed"] = path
+            if path.suffix == ".bim":
+                out_paths["bim"] = path
+    return {
+        "out_paths": out_paths,
+        "bfiles_base_path": out_base_path,
+        "stdout_path": stdout_path,
+        "stderr_path": stderr_path,
+    }
+
+
+def _create_covariate_file(mds_path, covars_path):
+    fhand = covars_path.open("wt")
+    for line in mds_path.open("rt"):
+        items = re.sub(" +", " ", line.strip()).split(" ")
+        del items[2]
+        fhand.write(" ".join(items))
+        fhand.write("\n")
+    fhand.flush()
+
+
+def run_mds(bfile_base_path, out_base_path, n_dims=10):
+
+    # Identity-by-descent with --genome
+    cmd = [PLINK_BIN]
+    cmd.extend(["--bfile", str(bfile_base_path)])
+    cmd.extend(["--genome"])
+    cmd.append("--allow-extra-chr")
+    cmd.extend(["-out", str(out_base_path)])
+    # plink --bfile working_snps --genome --allow-extra-chr --out MDS_merge2
+
+    stderr_path = Path(str(out_base_path) + ".ibd.stderr")
+    stdout_path = Path(str(out_base_path) + ".ibd.stdout")
+
+    try:
+        subprocess.run(
+            cmd,
+            stdout=stdout_path.open("wt"),
+            stderr=stderr_path.open("wt"),
+            check=True,
+        )
+    except subprocess.CalledProcessError:
+        print(stderr_path.open("rt").read())
+        raise
+
+    # MDS
+    cmd = [PLINK_BIN]
+    cmd.extend(["--bfile", str(bfile_base_path)])
+    cmd.extend(["--read-genome", str(out_base_path) + ".genome"])
+    cmd.append("--allow-extra-chr")
+    cmd.extend(["--cluster", "--mds-plot", str(n_dims)])
+    cmd.extend(["-out", str(out_base_path)])
+
+    stderr_path = Path(str(out_base_path) + ".mds.stderr")
+    stdout_path = Path(str(out_base_path) + ".mds.stdout")
+
+    try:
+        subprocess.run(
+            cmd,
+            stdout=stdout_path.open("wt"),
+            stderr=stderr_path.open("wt"),
+            check=True,
+        )
+    except subprocess.CalledProcessError:
+        print(stderr_path.open("rt").read())
+        raise
+
+    mds_path = Path(str(out_base_path) + ".mds")
+    covars_path = Path(str(out_base_path) + ".covar.txt")
+    _create_covariate_file(mds_path, covars_path)
+    return {"covars_path": covars_path}
+
+
+def do_gwas(
+    bfile_base_path, phenotypes_path, test_type, out_base_path, covars_path=None
+):
+
+    out_base_path = Path(str(out_base_path) + ".gwas")
+
+    cmd = [PLINK2_BIN]
+    cmd.extend(["--bfile", str(bfile_base_path)])
+
+    cmd.extend(["--adjust", "cols=+qq"])
+    cmd.append("--allow-extra-chr")
+
+    if covars_path:
+        cmd.extend(["--covar", str(covars_path)])
+
+    if test_type == "linear":
+        cmd.append("--linear")
+    elif test_type == "logistic":
+        cmd.append("--logistic")
+    else:
+        raise ValueError(
+            f"Unknown test type ({test_type}, it should be linear (quantitative) or logistic (qualitative))"
+        )
+
+    cmd.extend(["--pheno", str(phenotypes_path), "--allow-no-sex"])
+
+    cmd.extend(["-out", str(out_base_path)])
+
+    stderr_path = Path(str(out_base_path) + ".gwas.stderr")
+    stdout_path = Path(str(out_base_path) + ".gwas.stdout")
+
+    try:
+        subprocess.run(
+            cmd,
+            stdout=stdout_path.open("wt"),
+            stderr=stderr_path.open("wt"),
+            check=True,
+        )
+    except subprocess.CalledProcessError:
+        print(stderr_path.open("rt").read())
+        raise
+
+    stdout = stdout_path.open("rt").read()
+
+    if "Zero valid tests; --adjust skipped." in stdout:
+        pvalues = None
+    else:
+        adjusted_pvalues_path = Path(
+            str(out_base_path) + f".PHENO1.glm.{test_type}.adjusted"
+        )
+        pvalues = pandas.read_csv(
+            str(adjusted_pvalues_path), delim_whitespace=True, index_col="ID"
+        )
+
+    col_mapping = {
+        "#CHROM": "chrom",
+        "ID": "variant_id",
+        "UNADJ": "pval",
+        "GC": "genomic_control_corrected_pval",
+        "QQ": "pval_quantile",
+        "BONF": "bonferroni_pval",
+        "HOLM": "holm_bonferroni_pval",
+        "SIDAK_SS": "sidak_single_step_pval",
+        "SIDAK_SD": "sidak_step_down_pval",
+        "FDR_BH": "benjamini_hochberg_pval",
+        "FDR_BY": "benjamini_yekutieli_pval",
+    }
+    if pvalues is not None:
+        pvalues.columns = [col_mapping.get(col, col) for col in pvalues.columns]
+        result = {"adjusted_pvalues": pvalues}
+    else:
+        result = {}
+    return result
+
+
+def create_phenotype_file(phenotypes: dict, fhand, quantitative=False):
+
+    for acc, phenotype in phenotypes.items():
+        if quantitative:
+            phenotype = int(phenotype)
+            if phenotype not in (0, 1, 2, -9):
+                raise ValueError(
+                    f"Phenotypes should be 0, 1, 2, -9, but there is: {phenotype} for acc {acc}"
+                )
+        fhand.write(f"{acc}\t{acc}\t{phenotype}\n")
+    fhand.flush()
+
+
+if __name__ == "__main__":
+
+    # It is now standard practice to include top principal components (usually computed by --pca)
+
+    VCF_PATH = config.WORKING_VCF
+    PLINK_DIR = config.CANADA_PLINK_DIR
+    PLINK_DIR.mkdir(exist_ok=True)
+    BFILES_BASE_PATH = PLINK_DIR / "working_snps"
+    bfiles_res = create_plink_bfiles(vcf_path=VCF_PATH, out_base_path=BFILES_BASE_PATH)
+
+    MDS_BASE_PATH = PLINK_DIR / "mds"
+    mds_res = run_mds(bfiles_res["bfiles_base_path"], MDS_BASE_PATH)
+
+    phenotypes_path = PLINK_DIR / "phenotypes.pheno"
+    phenotypes = {"bgv014519": 1.3, "bgv015730": 2.4}
+    create_phenotype_file(phenotypes, phenotypes_path.open("wt"))
+
+    do_gwas(
+        bfiles_res["bfiles_base_path"],
+        phenotypes_path,
+        test_type="linear",
+        out_base_path=BFILES_BASE_PATH,
+        covars_path=mds_res["covars_path"],
+    )
