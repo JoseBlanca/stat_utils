@@ -2,11 +2,24 @@ from pathlib import Path
 import unittest
 import tempfile
 
+import numpy
+
 from stat_utils import plink
 
 TESTS_DIR = Path(__file__).parent
 DATA_DIR = TESTS_DIR / "data"
 VCF_200 = DATA_DIR / "ultimate_200_snvs.vcf"
+
+
+def _get_samples_from_vcf(vcf_path):
+    fhand = vcf_path.open("rt")
+    for line in fhand:
+        if line[:2] == "##":
+            continue
+        samples = line[line.index("FORMAT") + 6 :].strip().split()
+        break
+    fhand.close()
+    return samples
 
 
 class PlinkTests(unittest.TestCase):
@@ -21,16 +34,37 @@ class PlinkTests(unittest.TestCase):
             assert fam.startswith("bgv014519")
             fam_fhand.close()
 
-    def test_create_phenotype_file(self):
+    def test_write_phenotype_file(self):
         individuals = ["ind1", "ind2", "ind3"]
         phenotypes = (1, 2, 3)
         phenotypes = dict(zip(individuals, phenotypes))
         with tempfile.NamedTemporaryFile(mode="wt") as fhand:
-            plink.create_phenotype_file(phenotypes=phenotypes, fhand=fhand)
+            plink.write_phenotype_file(phenotypes=phenotypes, fhand=fhand)
             rfhand = open(fhand.name, "rt")
             content = rfhand.read()
             rfhand.close()
             assert content.startswith("ind1\tind1\t1\n")
+
+    def test_do_gwas(self):
+        samples = _get_samples_from_vcf(VCF_200)
+        phenotypes = numpy.random.normal(size=len(samples))
+        phenotypes = dict(zip(samples, phenotypes))
+        with tempfile.TemporaryDirectory() as out_dir:
+            out_dir_path = Path(out_dir)
+            out_base_path = out_dir_path / "plink"
+            res = plink.create_plink_bfiles(VCF_200, out_base_path)
+            bfiles_base_path = res["bfiles_base_path"]
+            with tempfile.NamedTemporaryFile(
+                dir=out_dir, suffix=".pheno", mode="wt"
+            ) as pheno_fhand:
+                plink.write_phenotype_file(phenotypes=phenotypes, fhand=pheno_fhand)
+                res = plink.do_gwas(
+                    bfiles_base_path=bfiles_base_path,
+                    phenotypes_path=pheno_fhand.name,
+                    test_type="linear",
+                    out_base_path=out_base_path,
+                    allow_no_covars=True,
+                )
 
 
 if __name__ == "__main__":

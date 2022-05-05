@@ -135,19 +135,21 @@ def run_mds(bfile_base_path, out_base_path, n_dims=10):
 
 
 def do_gwas(
-    bfile_base_path, phenotypes_path, test_type, out_base_path, covars_path=None
+    bfiles_base_path,
+    phenotypes_path,
+    test_type,
+    out_base_path,
+    covars_path=None,
+    allow_no_covars=False,
 ):
 
     out_base_path = Path(str(out_base_path) + ".gwas")
 
     cmd = [PLINK2_BIN]
-    cmd.extend(["--bfile", str(bfile_base_path)])
+    cmd.extend(["--bfile", str(bfiles_base_path)])
 
-    cmd.extend(["--adjust", "cols=+qq"])
     cmd.append("--allow-extra-chr")
-
-    if covars_path:
-        cmd.extend(["--covar", str(covars_path)])
+    cmd.extend(["--adjust", "cols=+qq"])
 
     if test_type == "linear":
         cmd.append("--linear")
@@ -158,6 +160,14 @@ def do_gwas(
             f"Unknown test type ({test_type}, it should be linear (quantitative) or logistic (qualitative))"
         )
 
+    if covars_path:
+        cmd.extend(["--covar", str(covars_path)])
+    else:
+        if allow_no_covars:
+            cmd.append("allow-no-covars")
+        else:
+            raise ValueError("If allow_no_covars is False should should provide covars")
+
     cmd.extend(["--pheno", str(phenotypes_path), "--allow-no-sex"])
 
     cmd.extend(["-out", str(out_base_path)])
@@ -165,18 +175,11 @@ def do_gwas(
     stderr_path = Path(str(out_base_path) + ".gwas.stderr")
     stdout_path = Path(str(out_base_path) + ".gwas.stdout")
 
-    try:
-        subprocess.run(
-            cmd,
-            stdout=stdout_path.open("wt"),
-            stderr=stderr_path.open("wt"),
-            check=True,
-        )
-    except subprocess.CalledProcessError:
-        print(stderr_path.open("rt").read())
-        raise
+    run_cmd(cmd, stdout_path, stderr_path)
 
-    stdout = stdout_path.open("rt").read()
+    stdout_fhand = stdout_path.open("rt")
+    stdout = stdout_fhand.read()
+    stdout_fhand.close()
 
     if "Zero valid tests; --adjust skipped." in stdout:
         pvalues = None
@@ -209,7 +212,7 @@ def do_gwas(
     return result
 
 
-def create_phenotype_file(phenotypes: dict, fhand, quantitative=False):
+def write_phenotype_file(phenotypes: dict, fhand, quantitative=False):
 
     for acc, phenotype in phenotypes.items():
         if quantitative:
