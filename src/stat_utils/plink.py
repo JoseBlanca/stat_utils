@@ -28,7 +28,7 @@ def run_cmd(cmd, stdout_path, stderr_path):
     stdout_fhand.close()
 
 
-def create_plink_packedped_files(vcf_path, out_base_path):
+def create_plink_bfiles(vcf_path, out_base_path):
 
     if not vcf_path.exists():
         raise ValueError(f"VCF file not found: {vcf_path}")
