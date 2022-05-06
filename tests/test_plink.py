@@ -64,6 +64,7 @@ class PlinkTests(unittest.TestCase):
                     test_type="linear",
                     out_base_path=out_base_path,
                     allow_no_covars=True,
+                    variant_filters=plink.VariantFilters(),
                 )
 
     def test_do_mds(self):

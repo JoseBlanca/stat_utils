@@ -7,6 +7,20 @@ PLINK_BIN = "plink"
 PLINK2_BIN = "plink2"
 
 
+class VariantFilters:
+    def __init__(self, max_major_freq=0.01, max_missing_rate=0.1):
+        self.max_major_freq = max_major_freq
+        self.max_missing_rate = max_missing_rate
+
+    def create_cmd_arg_list(self):
+        args = []
+        if self.max_major_freq is not None:
+            args.extend(["--maf", str(self.max_major_freq)])
+        if self.max_missing_rate is not None:
+            args.extend(["--geno", "0.1"])
+        return args
+
+
 def run_cmd(cmd, stdout_path, stderr_path):
     stdout_fhand = stdout_path.open("wt")
     stderr_fhand = stderr_path.open("wt")
@@ -140,6 +154,7 @@ def do_gwas(
     out_base_path,
     covars_path=None,
     allow_no_covars=False,
+    variant_filters: VariantFilters | None = None,
 ):
 
     out_base_path = Path(str(out_base_path) + ".gwas")
@@ -168,6 +183,9 @@ def do_gwas(
             raise ValueError("If allow_no_covars is False should should provide covars")
 
     cmd.extend(["--pheno", str(phenotypes_path), "--allow-no-sex"])
+
+    if variant_filters is not None:
+        cmd.extend(variant_filters.create_cmd_arg_list())
 
     cmd.extend(["-out", str(out_base_path)])
 
