@@ -1,6 +1,5 @@
 import subprocess
 from pathlib import Path
-import re
 
 import pandas
 
@@ -72,31 +71,31 @@ def create_plink_bfiles(vcf_path, out_base_path):
     }
 
 
-def _create_covariate_file(mds_path, covars_path):
-    out_fhand = covars_path.open("wt")
-    in_fhand = mds_path.open("rt")
-    for line in in_fhand:
-        items = re.sub(" +", " ", line.strip()).split(" ")
-        del items[2]
-        out_fhand.write(" ".join(items))
-        out_fhand.write("\n")
-    out_fhand.close()
-    in_fhand.close()
+def write_covariate_file(covariates: pandas.DataFrame, covars_fhand):
+    sep = " "
+    items = ["FID", "IID"] + list(covariates.columns)
+    covars_fhand.write(sep.join(items))
+    covars_fhand.write("\n")
+
+    for sample_id, row in covariates.iterrows():
+        to_write = sep.join([sample_id, sample_id] + list(map(str, row)))
+        covars_fhand.write(f"{to_write}\n")
+    covars_fhand.flush()
 
 
 def _read_mds_projections_file(mds_path):
     fhand = mds_path.open("rt")
     projections = []
     ids = []
-    first_line = True
+    columns = None
     for line in fhand:
-        if first_line:
-            first_line = False
+        if not columns:
+            columns = [item.strip() for item in line.strip().split()][3:]
             continue
         items = [item.strip() for item in line.strip().split()]
         ids.append(items[0])
         projections.append([float(number) for number in items[3:]])
-    projections = pandas.DataFrame(projections, index=ids)
+    projections = pandas.DataFrame(projections, index=ids, columns=columns)
     fhand.close()
     return projections
 
@@ -110,7 +109,6 @@ def do_mds(bfiles_base_path, out_base_path, n_dims=10):
     cmd.append("--allow-no-sex")
     cmd.append("--allow-extra-chr")
     cmd.extend(["-out", str(out_base_path)])
-    # plink --bfile working_snps --genome --allow-extra-chr --out MDS_merge2
 
     stderr_path = Path(str(out_base_path) + ".ibd.stderr")
     stdout_path = Path(str(out_base_path) + ".ibd.stdout")

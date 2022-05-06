@@ -67,7 +67,6 @@ class PlinkTests(unittest.TestCase):
                 )
 
     def test_do_mds(self):
-        samples = _get_samples_from_vcf(VCF_200)
         with tempfile.TemporaryDirectory() as out_dir:
             out_dir_path = Path(out_dir)
             out_base_path = out_dir_path / "plink"
@@ -75,6 +74,34 @@ class PlinkTests(unittest.TestCase):
             bfiles_base_path = res["bfiles_base_path"]
             res = plink.do_mds(bfiles_base_path, out_base_path)
             assert res["projections"].index[0] == "bgv014519"
+
+    def test_projections_as_covars(self):
+        samples = _get_samples_from_vcf(VCF_200)
+        phenotypes = numpy.random.normal(size=len(samples))
+        phenotypes = dict(zip(samples, phenotypes))
+        with tempfile.TemporaryDirectory() as out_dir:
+            out_dir_path = Path(out_dir)
+            out_base_path = out_dir_path / "plink"
+            res = plink.create_plink_bfiles(VCF_200, out_base_path)
+            bfiles_base_path = res["bfiles_base_path"]
+
+            mds_res = plink.do_mds(bfiles_base_path, out_base_path)
+
+            with tempfile.NamedTemporaryFile(
+                dir=out_dir, suffix=".pheno", mode="wt"
+            ) as pheno_fhand:
+                plink.write_phenotype_file(phenotypes=phenotypes, fhand=pheno_fhand)
+                with tempfile.NamedTemporaryFile(
+                    dir=out_dir, suffix="covars", mode="wt"
+                ) as covars_fhand:
+                    plink.write_covariate_file(mds_res["projections"], covars_fhand)
+                    res = plink.do_gwas(
+                        bfiles_base_path=bfiles_base_path,
+                        phenotypes_path=pheno_fhand.name,
+                        test_type="linear",
+                        out_base_path=out_base_path,
+                        covars_path=covars_fhand.name,
+                    )
 
 
 if __name__ == "__main__":
