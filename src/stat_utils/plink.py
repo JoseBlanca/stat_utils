@@ -73,65 +73,66 @@ def create_plink_bfiles(vcf_path, out_base_path):
 
 
 def _create_covariate_file(mds_path, covars_path):
-    fhand = covars_path.open("wt")
-    for line in mds_path.open("rt"):
+    out_fhand = covars_path.open("wt")
+    in_fhand = mds_path.open("rt")
+    for line in in_fhand:
         items = re.sub(" +", " ", line.strip()).split(" ")
         del items[2]
-        fhand.write(" ".join(items))
-        fhand.write("\n")
-    fhand.flush()
+        out_fhand.write(" ".join(items))
+        out_fhand.write("\n")
+    out_fhand.close()
+    in_fhand.close()
 
 
-def run_mds(bfile_base_path, out_base_path, n_dims=10):
+def _read_mds_projections_file(mds_path):
+    fhand = mds_path.open("rt")
+    projections = []
+    ids = []
+    first_line = True
+    for line in fhand:
+        if first_line:
+            first_line = False
+            continue
+        items = [item.strip() for item in line.strip().split()]
+        ids.append(items[0])
+        projections.append([float(number) for number in items[3:]])
+    projections = pandas.DataFrame(projections, index=ids)
+    fhand.close()
+    return projections
+
+
+def do_mds(bfiles_base_path, out_base_path, n_dims=10):
 
     # Identity-by-descent with --genome
     cmd = [PLINK_BIN]
-    cmd.extend(["--bfile", str(bfile_base_path)])
+    cmd.extend(["--bfile", str(bfiles_base_path)])
     cmd.extend(["--genome"])
+    cmd.append("--allow-no-sex")
     cmd.append("--allow-extra-chr")
     cmd.extend(["-out", str(out_base_path)])
     # plink --bfile working_snps --genome --allow-extra-chr --out MDS_merge2
 
     stderr_path = Path(str(out_base_path) + ".ibd.stderr")
     stdout_path = Path(str(out_base_path) + ".ibd.stdout")
-
-    try:
-        subprocess.run(
-            cmd,
-            stdout=stdout_path.open("wt"),
-            stderr=stderr_path.open("wt"),
-            check=True,
-        )
-    except subprocess.CalledProcessError:
-        print(stderr_path.open("rt").read())
-        raise
+    run_cmd(cmd, stdout_path, stderr_path)
 
     # MDS
     cmd = [PLINK_BIN]
-    cmd.extend(["--bfile", str(bfile_base_path)])
+    cmd.extend(["--bfile", str(bfiles_base_path)])
     cmd.extend(["--read-genome", str(out_base_path) + ".genome"])
     cmd.append("--allow-extra-chr")
+    cmd.append("--allow-no-sex")
     cmd.extend(["--cluster", "--mds-plot", str(n_dims)])
     cmd.extend(["-out", str(out_base_path)])
 
     stderr_path = Path(str(out_base_path) + ".mds.stderr")
     stdout_path = Path(str(out_base_path) + ".mds.stdout")
-
-    try:
-        subprocess.run(
-            cmd,
-            stdout=stdout_path.open("wt"),
-            stderr=stderr_path.open("wt"),
-            check=True,
-        )
-    except subprocess.CalledProcessError:
-        print(stderr_path.open("rt").read())
-        raise
-
+    run_cmd(cmd, stdout_path, stderr_path)
     mds_path = Path(str(out_base_path) + ".mds")
-    covars_path = Path(str(out_base_path) + ".covar.txt")
-    _create_covariate_file(mds_path, covars_path)
-    return {"covars_path": covars_path}
+
+    projections = _read_mds_projections_file(mds_path)
+
+    return {"mds_path": mds_path, "projections": projections}
 
 
 def do_gwas(

@@ -66,6 +66,16 @@ class PlinkTests(unittest.TestCase):
                     allow_no_covars=True,
                 )
 
+    def test_do_mds(self):
+        samples = _get_samples_from_vcf(VCF_200)
+        with tempfile.TemporaryDirectory() as out_dir:
+            out_dir_path = Path(out_dir)
+            out_base_path = out_dir_path / "plink"
+            res = plink.create_plink_bfiles(VCF_200, out_base_path)
+            bfiles_base_path = res["bfiles_base_path"]
+            res = plink.do_mds(bfiles_base_path, out_base_path)
+            assert res["projections"].index[0] == "bgv014519"
+
 
 if __name__ == "__main__":
     unittest.main()
