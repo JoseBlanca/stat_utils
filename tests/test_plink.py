@@ -73,7 +73,9 @@ class PlinkTests(unittest.TestCase):
             out_base_path = out_dir_path / "plink"
             res = plink.create_plink_bfiles(VCF_200, out_base_path)
             bfiles_base_path = res["bfiles_base_path"]
-            res = plink.do_mds(bfiles_base_path, out_base_path)
+            res = plink.do_mds(
+                bfiles_base_path, out_base_path, variant_filters=plink.VariantFilters()
+            )
             assert res["projections"].index[0] == "bgv014519"
 
     def test_projections_as_covars(self):
@@ -103,6 +105,29 @@ class PlinkTests(unittest.TestCase):
                         out_base_path=out_base_path,
                         covars_path=covars_fhand.name,
                     )
+
+    def test_ld_purge(self):
+        with tempfile.TemporaryDirectory(prefix="ld.") as out_dir:
+            out_dir_path = Path(out_dir)
+            out_base_path = out_dir_path / "plink"
+            res = plink.create_plink_bfiles(VCF_200, out_base_path)
+            bfiles_base_path = res["bfiles_base_path"]
+            with tempfile.NamedTemporaryFile(
+                dir=out_dir, suffix=".out"
+            ) as pruned_vars_fhand:
+                plink.create_ld_indep_variants_file(
+                    bfiles_base_path=bfiles_base_path,
+                    variant_filters=plink.VariantFilters(),
+                    out_base_path=out_base_path,
+                    pruned_vars_list_path=pruned_vars_fhand.name,
+                )
+                res = plink.do_mds(
+                    bfiles_base_path,
+                    out_base_path,
+                    variant_filters=plink.VariantFilters(
+                        lists_of_vars_to_keep_paths=[pruned_vars_fhand.name]
+                    ),
+                )
 
 
 if __name__ == "__main__":

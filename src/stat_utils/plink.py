@@ -1,5 +1,6 @@
 import subprocess
 from pathlib import Path
+import os
 
 import pandas
 
@@ -8,9 +9,18 @@ PLINK2_BIN = "plink2"
 
 
 class VariantFilters:
-    def __init__(self, max_major_freq=0.01, max_missing_rate=0.1):
+    def __init__(
+        self,
+        max_major_freq=0.01,
+        max_missing_rate=0.1,
+        lists_of_vars_to_keep_paths: list[Path] = None,
+    ):
         self.max_major_freq = max_major_freq
         self.max_missing_rate = max_missing_rate
+
+        if lists_of_vars_to_keep_paths is None:
+            lists_of_vars_to_keep_paths = []
+        self.lists_of_vars_to_keep_paths = lists_of_vars_to_keep_paths
 
     def create_cmd_arg_list(self):
         args = []
@@ -18,6 +28,9 @@ class VariantFilters:
             args.extend(["--maf", str(self.max_major_freq)])
         if self.max_missing_rate is not None:
             args.extend(["--geno", "0.1"])
+        if self.lists_of_vars_to_keep_paths:
+            args.append("--extract")
+            args.extend(map(str, self.lists_of_vars_to_keep_paths))
         return args
 
 
@@ -33,9 +46,13 @@ def run_cmd(cmd, stdout_path, stderr_path):
         )
     except subprocess.CalledProcessError:
         print("stdout")
-        print(stdout_path.open("rt").read())
+        stdout_fhand = stdout_path.open("rt")
+        print(stdout_fhand.read())
+        stdout_fhand.close()
         print("stderr")
-        print(stderr_path.open("rt").read())
+        stderr_fhand = stderr_path.open("rt")
+        print(stderr_fhand.read())
+        stderr_fhand.close()
         raise
     stderr_fhand.close()
     stdout_fhand.close()
@@ -114,7 +131,12 @@ def _read_mds_projections_file(mds_path):
     return projections
 
 
-def do_mds(bfiles_base_path, out_base_path, n_dims=10):
+def do_mds(
+    bfiles_base_path,
+    out_base_path,
+    n_dims=10,
+    variant_filters: VariantFilters | None = None,
+):
 
     # Identity-by-descent with --genome
     cmd = [PLINK_BIN]
@@ -136,6 +158,9 @@ def do_mds(bfiles_base_path, out_base_path, n_dims=10):
     cmd.append("--allow-no-sex")
     cmd.extend(["--cluster", "--mds-plot", str(n_dims)])
     cmd.extend(["-out", str(out_base_path)])
+
+    if variant_filters is not None:
+        cmd.extend(variant_filters.create_cmd_arg_list())
 
     stderr_path = Path(str(out_base_path) + ".mds.stderr")
     stdout_path = Path(str(out_base_path) + ".mds.stdout")
@@ -163,6 +188,12 @@ def do_gwas(
     cmd.extend(["--bfile", str(bfiles_base_path)])
 
     cmd.append("--allow-extra-chr")
+
+    # Note: --allow-no-sex no longer has any effect.  (Missing-sex samples are
+    # automatically excluded from association analysis when sex is a covariate, and
+    # treated normally otherwise.)
+    # cmd.append("--allow-no-sex")
+
     cmd.extend(["--adjust", "cols=+qq"])
 
     if test_type == "linear":
@@ -182,7 +213,7 @@ def do_gwas(
         else:
             raise ValueError("If allow_no_covars is False should should provide covars")
 
-    cmd.extend(["--pheno", str(phenotypes_path), "--allow-no-sex"])
+    cmd.extend(["--pheno", str(phenotypes_path)])
 
     if variant_filters is not None:
         cmd.extend(variant_filters.create_cmd_arg_list())
@@ -242,27 +273,48 @@ def write_phenotype_file(phenotypes: dict, fhand, quantitative=False):
     fhand.flush()
 
 
-if __name__ == "__main__":
+def create_ld_indep_variants_file(
+    bfiles_base_path,
+    out_base_path,
+    pruned_vars_list_path,
+    variant_filters: VariantFilters | None = None,
+    window_size=50,
+    step_size=5,
+    sizes_are_in_number_of_vars=True,
+    r2_threshold=0.5,
+):
 
-    # It is now standard practice to include top principal components (usually computed by --pca)
+    current_working_dir = os.getcwd()
+    working_dir = out_base_path if out_base_path.is_dir() else out_base_path.parent
+    os.chdir(working_dir)
 
-    VCF_PATH = config.WORKING_VCF
-    PLINK_DIR = config.CANADA_PLINK_DIR
-    PLINK_DIR.mkdir(exist_ok=True)
-    BFILES_BASE_PATH = PLINK_DIR / "working_snps"
-    bfiles_res = create_plink_bfiles(vcf_path=VCF_PATH, out_base_path=BFILES_BASE_PATH)
+    cmd = [PLINK2_BIN]
+    cmd.extend(["--bfile", str(bfiles_base_path)])
 
-    MDS_BASE_PATH = PLINK_DIR / "mds"
-    mds_res = run_mds(bfiles_res["bfiles_base_path"], MDS_BASE_PATH)
+    cmd.append("--allow-extra-chr")
+    # Note: --allow-no-sex no longer has any effect.  (Missing-sex samples are
+    # automatically excluded from association analysis when sex is a covariate, and
+    # treated normally otherwise.)
+    # cmd.append("--allow-no-sex")
 
-    phenotypes_path = PLINK_DIR / "phenotypes.pheno"
-    phenotypes = {"bgv014519": 1.3, "bgv015730": 2.4}
-    create_phenotype_file(phenotypes, phenotypes_path.open("wt"))
+    if variant_filters is not None:
+        cmd.extend(variant_filters.create_cmd_arg_list())
 
-    do_gwas(
-        bfiles_res["bfiles_base_path"],
-        phenotypes_path,
-        test_type="linear",
-        out_base_path=BFILES_BASE_PATH,
-        covars_path=mds_res["covars_path"],
-    )
+    cmd.append("--indep-pairwise")
+    if sizes_are_in_number_of_vars:
+        cmd.extend([str(window_size), str(step_size), str(r2_threshold)])
+    else:
+        cmd.extend([f"{window_size}kb", str(step_size), str(r2_threshold)])
+
+    out_base_path = Path(str(out_base_path) + ".ld")
+
+    stderr_path = Path(str(out_base_path) + ".stderr")
+    stdout_path = Path(str(out_base_path) + ".stdout")
+
+    run_cmd(cmd, stdout_path, stderr_path)
+
+    plink_out_path = working_dir / "plink2.prune.in"
+    if not os.path.samefile(pruned_vars_list_path, plink_out_path):
+        os.rename(plink_out_path, pruned_vars_list_path)
+
+    os.chdir(current_working_dir)
