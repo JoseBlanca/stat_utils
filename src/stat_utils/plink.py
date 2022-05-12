@@ -1,6 +1,7 @@
 import subprocess
 from pathlib import Path
 import os
+from numpy import var
 
 import pandas
 
@@ -172,6 +173,45 @@ def do_mds(
     return {"mds_path": mds_path, "projections": projections}
 
 
+def do_pca(
+    bfiles_base_path,
+    out_base_path,
+    variant_filters: VariantFilters,
+    n_dims=10,
+    approx=False,
+):
+
+    if not variant_filters.max_major_freq:
+        raise ValueError("It is really important to filter out the low freq variants")
+    if variant_filters.max_missing_rate < 0.9:
+        raise ValueError(
+            "Consider that PCA will fill missing values with mean, so use variants with few missing data"
+        )
+
+    out_dir = out_base_path if out_base_path.is_dir() else out_base_path.parent
+
+    cmd = [PLINK2_BIN]
+    cmd.extend(["--bfile", str(bfiles_base_path)])
+    cmd.append("--allow-extra-chr")
+    cmd.extend(["-out", str(out_base_path)])
+
+    cmd.append("--pca")
+    cmd.append(str(n_dims))
+    if approx:
+        cmd.append("approx")
+
+    if variant_filters is not None:
+        cmd.extend(variant_filters.create_cmd_arg_list())
+
+    stderr_path = Path(str(out_base_path) + ".pca.stderr")
+    stdout_path = Path(str(out_base_path) + ".pca.stdout")
+    run_cmd(cmd, stdout_path, stderr_path)
+    eigenvec_path = out_dir / "plink.eigenvec"
+    projections = _read_mds_projections_file(eigenvec_path)
+
+    return {"eigenvec_path": eigenvec_path, "projections": projections}
+
+
 def do_gwas(
     bfiles_base_path,
     phenotypes_path,
@@ -277,12 +317,15 @@ def create_ld_indep_variants_file(
     bfiles_base_path,
     out_base_path,
     pruned_vars_list_path,
-    variant_filters: VariantFilters | None = None,
+    variant_filters: VariantFilters,
     window_size=50,
     step_size=5,
     sizes_are_in_number_of_vars=True,
     r2_threshold=0.5,
 ):
+
+    if not variant_filters.max_major_freq:
+        raise ValueError("It is really important to filter out the low freq variants")
 
     current_working_dir = os.getcwd()
     working_dir = out_base_path if out_base_path.is_dir() else out_base_path.parent

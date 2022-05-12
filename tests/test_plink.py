@@ -78,6 +78,19 @@ class PlinkTests(unittest.TestCase):
             )
             assert res["projections"].index[0] == "bgv014519"
 
+    def test_do_pca(self):
+        with tempfile.TemporaryDirectory(prefix="pca.") as out_dir:
+            out_dir_path = Path(out_dir)
+            out_base_path = out_dir_path / "plink"
+            res = plink.create_plink_bfiles(VCF_200, out_base_path)
+            bfiles_base_path = res["bfiles_base_path"]
+            res = plink.do_pca(
+                bfiles_base_path,
+                out_base_path,
+                variant_filters=plink.VariantFilters(max_missing_rate=0.9),
+            )
+            assert res["projections"].index[0] == "bgv014519"
+
     def test_projections_as_covars(self):
         samples = _get_samples_from_vcf(VCF_200)
         phenotypes = numpy.random.normal(size=len(samples))
