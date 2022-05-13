@@ -206,7 +206,7 @@ def do_pca(
     stderr_path = Path(str(out_base_path) + ".pca.stderr")
     stdout_path = Path(str(out_base_path) + ".pca.stdout")
     run_cmd(cmd, stdout_path, stderr_path)
-    eigenvec_path = out_dir / "plink.eigenvec"
+    eigenvec_path = Path(str(out_base_path) + ".eigenvec")
     projections = _read_mds_projections_file(eigenvec_path)
 
     return {"eigenvec_path": eigenvec_path, "projections": projections}
@@ -324,6 +324,8 @@ def create_ld_indep_variants_file(
     r2_threshold=0.5,
 ):
 
+    pruned_vars_list_path = Path(pruned_vars_list_path)
+
     if not variant_filters.max_major_freq:
         raise ValueError("It is really important to filter out the low freq variants")
 
@@ -357,7 +359,9 @@ def create_ld_indep_variants_file(
     run_cmd(cmd, stdout_path, stderr_path)
 
     plink_out_path = working_dir / "plink2.prune.in"
-    if not os.path.samefile(pruned_vars_list_path, plink_out_path):
+    if not pruned_vars_list_path.exists() or not os.path.samefile(
+        plink_out_path, pruned_vars_list_path
+    ):
         os.rename(plink_out_path, pruned_vars_list_path)
 
     os.chdir(current_working_dir)
