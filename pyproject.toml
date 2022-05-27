@@ -8,6 +8,7 @@ build-backend = "setuptools.build_meta"
 [dependencies]
 'pandas' = ''
 'scikit-learn' = ''
+'scikit-allel' = ''
 'matplotlib' = ''
 
 [dev-dependencies]
