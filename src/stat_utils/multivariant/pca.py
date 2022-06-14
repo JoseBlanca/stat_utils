@@ -10,8 +10,11 @@ from sklearn.decomposition import PCA
 from .. import plot
 
 
-def do_pca(dframe, num_dims=None):
-    standarized_data = StandardScaler().fit_transform(dframe)
+def do_pca(dframe, num_dims=None, standarize=True):
+
+    if standarize:
+        standarized_data = StandardScaler().fit_transform(dframe)
+
     pca = PCA(n_components=num_dims)
     principal_components = pca.fit_transform(standarized_data)
     result = {}
@@ -40,14 +43,16 @@ def _plot_loadings(axes, princomps):
 
 
 def plot_scatter_in_axes(
-    x_values,
-    y_values,
-    axes,
-    add_legend=None,
-    colors=None,
+    x_values, y_values, axes, add_legend=None, colors=None, palette=None
 ):
+
+    kwargs = {}
+    if palette is not None:
+        kwargs["palette"] = palette
     legend = "auto" if add_legend else False
-    seaborn.scatterplot(x=x_values, y=y_values, ax=axes, hue=colors, legend=legend)
+    seaborn.scatterplot(
+        x=x_values, y=y_values, ax=axes, hue=colors, legend=legend, **kwargs
+    )
 
 
 def plot_pca(
@@ -55,6 +60,8 @@ def plot_pca(
     projections_plot_path,
     color_mapping=None,
     add_legend=None,
+    write_sample_names=False,
+    palette=None,
 ):
     projections = pca_result["projections"].iloc[:, :2]
     var_percentages = pca_result["var_percentages"].iloc[:2]
@@ -72,7 +79,12 @@ def plot_pca(
         axes=proj_axes,
         add_legend=add_legend,
         colors=colors,
+        palette=palette,
     )
+
+    if write_sample_names:
+        for sample, x, y in zip(projections.index, x_values, y_values):
+            proj_axes.annotate(sample, xy=(x, y))
 
     proj_axes.set_xlabel(f"dim1 ({var_percentages[0]:.3g}%)")
     proj_axes.set_ylabel(f"dim2 ({var_percentages[1]:.3g}%)")
