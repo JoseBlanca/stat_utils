@@ -1,6 +1,8 @@
 import math
+from collections import Counter
 
 import numpy
+import pandas
 
 from matplotlib.backends.backend_agg import FigureCanvasAgg as FigureCanvas
 from matplotlib.figure import Figure
@@ -80,6 +82,7 @@ class GeneralFigure(_Figure):
         axes_row_heights=None,
         projection=None,
         zorder=1,
+        share_y=None,
     ):
 
         if axes_col_widths is None:
@@ -119,7 +122,10 @@ class GeneralFigure(_Figure):
         height = this_axes_height - top_margin - bottom_margin
 
         axes = self._fig.add_axes(
-            (left, bottom, width, height), projection=projection, zorder=zorder
+            (left, bottom, width, height),
+            projection=projection,
+            zorder=zorder,
+            sharey=share_y,
         )
 
         if axes_id is None:
@@ -343,3 +349,76 @@ def _draw_chromosome_lines(axes, coord_converter, min_y=None, max_y=None):
     axes.set_xticks(xticks)
 
     axes.grid(False)
+
+
+def _set_y_ticks(tick_poss, tick_labels, axes, rotation=0, va="center", fontsize=10):
+    axes.set_yticklabels(tick_labels, rotation=rotation, va=va, fontsize=fontsize)
+    axes.set_yticks(tick_poss)
+
+
+def _set_x_ticks(tick_poss, tick_labels, axes, rotation=0, ha="right", fontsize=10):
+    axes.set_xticklabels(tick_labels, rotation=rotation, ha=ha, fontsize=fontsize)
+    axes.set_xticks(tick_poss)
+
+
+def _set_axes_background(
+    axes, color="white", spine_left_color="grey", spine_bottom_color="grey"
+):
+    axes.set_facecolor(color)
+    axes.spines["left"].set_color(spine_left_color)
+    axes.spines["bottom"].set_color(spine_bottom_color)
+
+
+def plot_table_classification_comparison(
+    data: pandas.DataFrame,
+    x_col_name: str,
+    y_col_name: str,
+    axes,
+    color="black",
+    size_multiplier=1,
+    classes1_order=None,
+    classes2_order=None,
+):
+
+    classification_series1 = data[x_col_name]
+    classification_series2 = data[y_col_name]
+
+    common_items = sorted(
+        set(classification_series1.index).intersection(classification_series2.index),
+        key=str,
+    )
+    classification_series1 = classification_series1.reindex(common_items)
+    classification_series2 = classification_series2.reindex(common_items)
+
+    counts = Counter(zip(classification_series1.values, classification_series2.values))
+
+    if classes1_order is None:
+        key = str
+    else:
+        key = lambda x: str(classes1_order.index(x)) if x in classes1_order else str(x)
+    classes1 = sorted(set(key[0] for key in counts.keys()), key=key)
+
+    if classes2_order is None:
+        key = str
+    else:
+        key = lambda x: str(classes2_order.index(x)) if x in classes2_order else str(x)
+    classes2 = sorted(set(key[1] for key in counts.keys()), key=key)
+
+    x_poss = numpy.arange(len(classes1))
+    y_poss = numpy.arange(len(classes2))
+
+    for x_pos, class1 in zip(x_poss, classes1):
+        for y_pos, class2 in zip(y_poss, classes2):
+            size = counts.get((class1, class2), None)
+            if size is None:
+                continue
+            axes.scatter(
+                [x_pos], [y_pos], s=size * size_multiplier, color=color, marker="s"
+            )
+    _set_x_ticks(x_poss, classes1, axes, rotation=45)
+    _set_y_ticks(y_poss, classes2, axes)
+
+    _set_axes_background(axes)
+
+    axes.set_xlabel(x_col_name)
+    axes.set_ylabel(y_col_name)
