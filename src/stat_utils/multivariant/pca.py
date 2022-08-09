@@ -51,7 +51,13 @@ def plot_scatter_in_axes(
         kwargs["palette"] = palette
     legend = "auto" if add_legend else False
     seaborn.scatterplot(
-        x=x_values, y=y_values, ax=axes, hue=colors, legend=legend, **kwargs
+        x=x_values,
+        y=y_values,
+        ax=axes,
+        hue=colors,
+        legend=legend,
+        **kwargs,
+        alpha=0.5,
     )
 
 
@@ -72,7 +78,10 @@ def plot_pca(
 
     x_values = projections.iloc[:, 0]
     y_values = projections.iloc[:, 1]
-    colors = [color_mapping[name] for name in projections.index]
+    if color_mapping is None:
+        colors = None
+    else:
+        colors = [color_mapping[name] for name in projections.index]
     plot_scatter_in_axes(
         x_values,
         y_values,
