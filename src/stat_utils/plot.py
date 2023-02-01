@@ -7,6 +7,7 @@ import pandas
 from matplotlib.backends.backend_agg import FigureCanvasAgg as FigureCanvas
 from matplotlib.figure import Figure
 import matplotlib
+import matplotlib.patches as mpatches
 
 
 DARK_GRAY = [0.5] * 3
@@ -54,11 +55,20 @@ class FigureWithSeveralAxes(_Figure):
 
 
 class SharedXFigure(_Figure):
-    def __init__(self, num_axes, fig_size=None, sharey=False):
+    def __init__(self, num_axes, fig_size=None, sharey=False, height_ratios=None):
         super().__init__(fig_size=fig_size)
-        self._axess = self._fig.subplots(
-            nrows=num_axes, ncols=1, sharex=True, sharey=sharey
+        axess = self._fig.subplots(
+            nrows=num_axes,
+            ncols=1,
+            sharex=True,
+            sharey=sharey,
+            height_ratios=height_ratios,
         )
+        try:
+            axess[0]
+        except TypeError:
+            axess = [axess]
+        self._axess = axess
 
     def get_axes(self, idx):
         return self._axess[idx]
@@ -422,3 +432,11 @@ def plot_table_classification_comparison(
 
     axes.set_xlabel(x_col_name)
     axes.set_ylabel(y_col_name)
+
+
+def create_legend(color_for_labels, axes):
+    patches = []
+    for label, color in color_for_labels.items():
+        patch = mpatches.Patch(color=color, label=label)
+        patches.append(patch)
+    axes.legend(handles=patches)
