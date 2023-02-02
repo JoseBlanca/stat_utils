@@ -362,13 +362,19 @@ def _draw_chromosome_lines(axes, coord_converter, min_y=None, max_y=None):
 
 
 def _set_y_ticks(tick_poss, tick_labels, axes, rotation=0, va="center", fontsize=10):
-    axes.set_yticklabels(tick_labels, rotation=rotation, va=va, fontsize=fontsize)
     axes.set_yticks(tick_poss)
+    axes.set_yticklabels(tick_labels, rotation=rotation, va=va, fontsize=fontsize)
 
 
 def _set_x_ticks(tick_poss, tick_labels, axes, rotation=0, ha="right", fontsize=10):
-    axes.set_xticklabels(tick_labels, rotation=rotation, ha=ha, fontsize=fontsize)
     axes.set_xticks(tick_poss)
+    axes.set_xticklabels(tick_labels, rotation=rotation, ha=ha, fontsize=fontsize)
+
+
+def set_x_ticks(tick_poss, tick_labels, axes, rotation=0, ha="right", fontsize=10):
+    _set_x_ticks(
+        tick_poss, tick_labels, axes, rotation=rotation, ha=ha, fontsize=fontsize
+    )
 
 
 def _set_axes_background(
@@ -440,3 +446,17 @@ def create_legend(color_for_labels, axes):
         patch = mpatches.Patch(color=color, label=label)
         patches.append(patch)
     axes.legend(handles=patches)
+
+
+def plot_dframe_as_stacked_bars(dframe, axes):
+
+    bar_labels = list(dframe.index)
+    num_bars = len(bar_labels)
+    x_poss = numpy.arange(num_bars)
+    bottoms = numpy.zeros(num_bars)
+
+    for bar_slice_id, values in dframe.items():
+        axes.bar(x_poss, bottom=bottoms, height=values, label=bar_slice_id)
+        bottoms += values
+
+    return {"x_poss": x_poss}
