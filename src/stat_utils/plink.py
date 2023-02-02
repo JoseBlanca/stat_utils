@@ -272,8 +272,9 @@ def do_gwas(
     if "Zero valid tests; --adjust skipped." in stdout:
         pvalues = None
     else:
+        test_str = 'logistic.hybrid' if test_type == 'logistic' else test_type
         adjusted_pvalues_path = Path(
-            str(out_base_path) + f".PHENO1.glm.{test_type}.adjusted"
+            str(out_base_path) + f".PHENO1.glm.{test_str}.adjusted"
         )
         pvalues = pandas.read_csv(
             str(adjusted_pvalues_path), delim_whitespace=True, index_col="ID"
