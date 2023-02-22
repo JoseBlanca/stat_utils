@@ -25,9 +25,13 @@ class _Figure:
 
 
 class SimpleFigure(_Figure):
-    def __init__(self, fig_size=None):
+    def __init__(self, fig_size=None, subplot_kw: dict = None):
         super().__init__(fig_size=fig_size)
-        self._axes = self._fig.add_subplot(111)
+
+        if subplot_kw is None:
+            subplot_kw = {}
+
+        self._axes = self._fig.add_subplot(111, **subplot_kw)
 
     @property
     def axes(self):
@@ -94,7 +98,6 @@ class GeneralFigure(_Figure):
         zorder=1,
         share_y=None,
     ):
-
         if axes_col_widths is None:
             axes_col_widths = [1]
 
@@ -313,7 +316,6 @@ def plot_values_along_genome(
 
 
 def _draw_chromosome_lines(axes, coord_converter, min_y=None, max_y=None):
-
     y_lims = axes.get_ylim()
 
     if min_y is None:
@@ -395,7 +397,6 @@ def plot_table_classification_comparison(
     classes1_order=None,
     classes2_order=None,
 ):
-
     classification_series1 = data[x_col_name]
     classification_series2 = data[y_col_name]
 
@@ -448,15 +449,75 @@ def create_legend(color_for_labels, axes):
     axes.legend(handles=patches)
 
 
-def plot_dframe_as_stacked_bars(dframe, axes):
-
+def plot_dframe_as_stacked_bars(dframe, axes, style=None, x_poss=None):
+    if style is None:
+        style = {}
     bar_labels = list(dframe.index)
     num_bars = len(bar_labels)
-    x_poss = numpy.arange(num_bars)
+    if x_poss is None:
+        x_poss = numpy.arange(num_bars)
     bottoms = numpy.zeros(num_bars)
 
+    patches = []
     for bar_slice_id, values in dframe.items():
-        axes.bar(x_poss, bottom=bottoms, height=values, label=bar_slice_id)
+        color = style.get(bar_slice_id, {}).get("color")
+        bar_container = axes.bar(
+            x_poss,
+            bottom=bottoms,
+            height=values,
+            label=bar_slice_id,
+            color=color,
+        )
         bottoms += values
+        patches.append(bar_container.patches[0])
 
-    return {"x_poss": x_poss}
+    return {"x_poss": x_poss, "patches": patches}
+
+
+def plot_scatter(
+    xs: numpy.ndarray,
+    ys: numpy.ndarray,
+    axes,
+    groups: numpy.ndarray = None,
+    styles_for_groups: dict = None,
+    plot_order: list = None,
+):
+    xs = numpy.array(xs)
+    ys = numpy.array(ys)
+
+    if groups is None:
+        groups = numpy.zeros((xs.shape[0],), dtype=int)
+        grouping = False
+    else:
+        groups = numpy.array(groups)
+        grouping = True
+
+    if styles_for_groups is None:
+        styles_for_groups = {}
+
+    different_groups = numpy.unique(groups)
+
+    if plot_order:
+        plot_order = {group: idx for idx, group in enumerate(plot_order)}
+        different_groups = sorted(different_groups, key=lambda x: plot_order[x])
+
+    for group in different_groups:
+        style = styles_for_groups.get(group, {})
+        color = style.get("color", None)
+        alpha = style.get("alpha", 1)
+        size = style.get("size", matplotlib.rcParams["lines.markersize"] ** 2)
+
+        mask = groups == group
+        this_xs = xs[mask]
+        this_ys = ys[mask]
+        label = group if grouping else None
+        axes.scatter(this_xs, this_ys, label=label, color=color, alpha=alpha, s=size)
+
+
+def set_spine_color(axes, color):
+    for spine in axes.spines.values():
+        spine.set_edgecolor(color)
+
+
+def set_background_color(axes, color):
+    axes.set_facecolor(color)
