@@ -357,8 +357,8 @@ def _draw_chromosome_lines(axes, coord_converter, min_y=None, max_y=None):
     for chrom, span in coord_converter.chrom_spans.items():
         xticks.append(span[1])
         xtick_labels.append(chrom)
-    axes.set_xticklabels(xtick_labels, rotation=45, ha="right")
     axes.set_xticks(xticks)
+    axes.set_xticklabels(xtick_labels, rotation=45, ha="right")
 
     axes.grid(False)
 
