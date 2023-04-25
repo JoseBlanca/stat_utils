@@ -269,6 +269,7 @@ def plot_values_along_genome(
     linestyle="None",
     color="blue",
     chroms_are_sorted=False,
+    use_scatter=False,
 ):
     if axes is None and plot_path is None:
         raise ValueError("An axes or a plot path should be provided")
@@ -304,7 +305,12 @@ def plot_values_along_genome(
         else:
             converted_poss = numpy.concatenate((converted_poss, poss_for_this_chrom))
 
-    axes.plot(converted_poss, values, marker=marker, linestyle=linestyle, color=color)
+    if use_scatter:
+        axes.scatter(converted_poss, values, marker=marker, color=color)
+    else:
+        axes.plot(
+            converted_poss, values, marker=marker, linestyle=linestyle, color=color
+        )
 
     # axes.set_ylim(0, axes.get_ylim()[1])
 
