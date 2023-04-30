@@ -270,6 +270,9 @@ def plot_values_along_genome(
     color="blue",
     chroms_are_sorted=False,
     use_scatter=False,
+    marker_size=10,
+    draw_chrom_lines=True,
+    zorder=2,
 ):
     if axes is None and plot_path is None:
         raise ValueError("An axes or a plot path should be provided")
@@ -306,15 +309,27 @@ def plot_values_along_genome(
             converted_poss = numpy.concatenate((converted_poss, poss_for_this_chrom))
 
     if use_scatter:
-        axes.scatter(converted_poss, values, marker=marker, color=color)
+        axes.scatter(
+            converted_poss,
+            values,
+            marker=marker,
+            color=color,
+            s=marker_size,
+            zorder=zorder,
+        )
     else:
         axes.plot(
-            converted_poss, values, marker=marker, linestyle=linestyle, color=color
+            converted_poss,
+            values,
+            marker=marker,
+            linestyle=linestyle,
+            color=color,
+            markersize=marker_size,
+            zorder=zorder,
         )
 
-    # axes.set_ylim(0, axes.get_ylim()[1])
-
-    _draw_chromosome_lines(axes, coord_converter)
+    if draw_chrom_lines:
+        _draw_chromosome_lines(axes, coord_converter)
 
     if plot_path:
         fig.tight_layout()
